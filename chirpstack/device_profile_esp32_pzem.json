@@ -1,0 +1,61 @@
+{
+  "deviceProfile": {
+    "name": "ESP32-Heltec-V4-PZEM",
+    "description": "ESP32 Heltec V4 with PZEM-004T energy sensor - LoRaWAN Class A OTAA",
+    "region": "EU868",
+    "macVersion": "1.0.4",
+    "regParamsRevision": "B",
+    "adrAlgorithm": "default",
+    "adrAlgorithmParams": {
+      "installationMargin": 10,
+      "minDr": 0,
+      "maxDr": 5
+    },
+    "payloadCodecScript": "// Cayenne LPP Decoder for PZEM-004T\n// Channels: 1=Voltage, 2=Current, 3=Power, 4=Energy, 5=PF, 6=Frequency, 7=Battery\n\nvar decoded = {};\nvar i = 0;\n\nwhile (i < bytes.length) {\n  var channel = bytes[i++];\n  var type = bytes[i++];\n  \n  if (type === 0x02) {  // Analog Input (2 bytes, signed)\n    var value = (bytes[i] << 8) | bytes[i + 1];\n    if (value & 0x8000) {\n      value = -(0x10000 - value);\n    }\n    i += 2;\n    \n    switch (channel) {\n      case 1:\n        decoded.voltage = value * 0.01;  // V\n        break;\n      case 2:\n        decoded.current = value * 0.01;  // A\n        break;\n      case 3:\n        decoded.power = value * 1;  // W\n        break;\n      case 4:\n        decoded.energy = value * 0.01;  // kWh\n        break;\n      case 5:\n        decoded.powerFactor = value * 0.01;  // PF\n        break;\n      case 6:\n        decoded.frequency = value * 0.1;  // Hz\n        break;\n      case 7:\n        decoded.battery = value * 1;  // %\n        break;\n    }\n  }\n}\n\nreturn decoded;",
+    "uplinkInterval": 60,
+    "maxUplinkSize": 50,
+    "supportsOtaa": true,
+    "supportsAbp": false,
+    "supportsClassB": false,
+    "supportsClassC": false,
+    "classBTimeout": 0,
+    "classCTimeout": 0,
+    "measurementValues": [
+      {
+        "name": "voltage",
+        "description": "Supply voltage in volts",
+        "unit": "V"
+      },
+      {
+        "name": "current",
+        "description": "Load current in amperes",
+        "unit": "A"
+      },
+      {
+        "name": "power",
+        "description": "Active power in watts",
+        "unit": "W"
+      },
+      {
+        "name": "energy",
+        "description": "Cumulative energy in kilowatt-hours",
+        "unit": "kWh"
+      },
+      {
+        "name": "powerFactor",
+        "description": "Power factor (0-1)",
+        "unit": ""
+      },
+      {
+        "name": "frequency",
+        "description": "AC frequency in hertz",
+        "unit": "Hz"
+      },
+      {
+        "name": "battery",
+        "description": "Battery level in percent",
+        "unit": "%"
+      }
+    ]
+  }
+}

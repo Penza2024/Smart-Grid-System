@@ -1,0 +1,311 @@
+{
+  "info": {
+    "name": "Lusaka Smart Grid - Sensor Data Simulation",
+    "description": "Simulate realistic smart meter readings for Lusaka residential areas with 15-minute intervals",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Kabulonga - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_kabulonga_001\",\n  \"devEui\": \"0080000000000001\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_kabulonga}},\n    \"current\": {{current_kabulonga}},\n    \"power\": {{power_kabulonga}},\n    \"energy\": {{energy_kabulonga}},\n    \"battery\": {{battery_kabulonga}},\n    \"latitude\": -17.7845,\n    \"longitude\": 25.2815\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "// Generate realistic smart meter data\nlet voltage = Math.random() * 20 + 220; // 220-240V\nlet current = Math.random() * 10 + 5;   // 5-15A\nlet power = voltage * current;            // Watts\nlet energy = power * 0.25 / 1000;         // kWh (15 min period)\nlet battery = Math.floor(Math.random() * 10 + 90); // 90-100%\nlet timestamp = new Date().toISOString();\n\npm.environment.set('voltage_kabulonga', voltage.toFixed(2));\npm.environment.set('current_kabulonga', current.toFixed(2));\npm.environment.set('power_kabulonga', power.toFixed(0));\npm.environment.set('energy_kabulonga', energy.toFixed(3));\npm.environment.set('battery_kabulonga', battery);\npm.environment.set('timestamp', timestamp);\n\nconsole.log('Kabulonga - Generated readings:', {\n  voltage: voltage.toFixed(2),\n  current: current.toFixed(2),\n  power: power.toFixed(0),\n  energy: energy.toFixed(3),\n  battery: battery\n});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 200 || pm.response.code === 201) {\n  pm.test('Kabulonga reading sent successfully', function () {\n    pm.expect(pm.response.code).to.be.oneOf([200, 201]);\n  });\n  console.log('✓ Kabulonga reading successful');\n} else {\n  console.error('✗ Kabulonga reading failed:', pm.response.code, pm.response.text());\n}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Libala - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_libala_001\",\n  \"devEui\": \"0080000000000002\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_libala}},\n    \"current\": {{current_libala}},\n    \"power\": {{power_libala}},\n    \"energy\": {{energy_libala}},\n    \"battery\": {{battery_libala}},\n    \"latitude\": -17.8521,\n    \"longitude\": 25.2940\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "let voltage = Math.random() * 20 + 220;\nlet current = Math.random() * 10 + 5;\nlet power = voltage * current;\nlet energy = power * 0.25 / 1000;\nlet battery = Math.floor(Math.random() * 10 + 90);\nlet timestamp = new Date().toISOString();\n\npm.environment.set('voltage_libala', voltage.toFixed(2));\npm.environment.set('current_libala', current.toFixed(2));\npm.environment.set('power_libala', power.toFixed(0));\npm.environment.set('energy_libala', energy.toFixed(3));\npm.environment.set('battery_libala', battery);\npm.environment.set('timestamp', timestamp);\n\nconsole.log('Libala - Generated readings:', {voltage: voltage.toFixed(2), current: current.toFixed(2)});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Woodlands - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_woodlands_001\",\n  \"devEui\": \"0080000000000003\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_woodlands}},\n    \"current\": {{current_woodlands}},\n    \"power\": {{power_woodlands}},\n    \"energy\": {{energy_woodlands}},\n    \"battery\": {{battery_woodlands}},\n    \"latitude\": -17.8156,\n    \"longitude\": 25.3012\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "let voltage = Math.random() * 20 + 220;\nlet current = Math.random() * 10 + 5;\nlet power = voltage * current;\nlet energy = power * 0.25 / 1000;\nlet battery = Math.floor(Math.random() * 10 + 90);\nlet timestamp = new Date().toISOString();\n\npm.environment.set('voltage_woodlands', voltage.toFixed(2));\npm.environment.set('current_woodlands', current.toFixed(2));\npm.environment.set('power_woodlands', power.toFixed(0));\npm.environment.set('energy_woodlands', energy.toFixed(3));\npm.environment.set('battery_woodlands', battery);\npm.environment.set('timestamp', timestamp);\n\nconsole.log('Woodlands - Generated readings:', {voltage: voltage.toFixed(2), current: current.toFixed(2)});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rhodes Park - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_rhodes_park_001\",\n  \"devEui\": \"0080000000000004\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_rhodes}},\n    \"current\": {{current_rhodes}},\n    \"power\": {{power_rhodes}},\n    \"energy\": {{energy_rhodes}},\n    \"battery\": {{battery_rhodes}},\n    \"latitude\": -17.8423,\n    \"longitude\": 25.3245\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Avondale - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_avondale_001\",\n  \"devEui\": \"0080000000000005\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_avondale}},\n    \"current\": {{current_avondale}},\n    \"power\": {{power_avondale}},\n    \"energy\": {{energy_avondale}},\n    \"battery\": {{battery_avondale}},\n    \"latitude\": -17.7923,\n    \"longitude\": 25.2563\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lusaka West - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_lusaka_west_001\",\n  \"devEui\": \"0080000000000006\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_west}},\n    \"current\": {{current_west}},\n    \"power\": {{power_west}},\n    \"energy\": {{energy_west}},\n    \"battery\": {{battery_west}},\n    \"latitude\": -17.8634,\n    \"longitude\": 25.1892\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Munali - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_munali_001\",\n  \"devEui\": \"0080000000000007\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_munali}},\n    \"current\": {{current_munali}},\n    \"power\": {{power_munali}},\n    \"energy\": {{energy_munali}},\n    \"battery\": {{battery_munali}},\n    \"latitude\": -17.9156,\n    \"longitude\": 25.2834\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Garden City - Send Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceName\": \"meter_garden_city_001\",\n  \"devEui\": \"0080000000000008\",\n  \"fPort\": 10,\n  \"data\": {\n    \"voltage\": {{voltage_garden}},\n    \"current\": {{current_garden}},\n    \"power\": {{power_garden}},\n    \"energy\": {{energy_garden}},\n    \"battery\": {{battery_garden}},\n    \"latitude\": -17.7834,\n    \"longitude\": 25.3156\n  },\n  \"timestamp\": \"{{timestamp}}\"\n}"
+        },
+        "url": {
+          "raw": "{{chirpstack_url}}/api/devices/{{deviceName}}/queue",
+          "host": [
+            "{{chirpstack_url}}"
+          ],
+          "path": [
+            "api",
+            "devices",
+            "{{deviceName}}",
+            "queue"
+          ]
+        }
+      }
+    },
+    {
+      "name": "🚀 SEND ALL - Sequential (15 min interval)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "https://postman-echo.com/delay/0",
+          "protocol": "https",
+          "host": [
+            "postman-echo"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// Run all 8 device readings sequentially\nlet requests = [\n  {name: 'Kabulonga'},\n  {name: 'Libala'},\n  {name: 'Woodlands'},\n  {name: 'Rhodes Park'},\n  {name: 'Avondale'},\n  {name: 'Lusaka West'},\n  {name: 'Munali'},\n  {name: 'Garden City'}\n];\n\nvar delay = 5000; // 5 second delay between each\n\nrequests.forEach((req, index) => {\n  setTimeout(() => {\n    console.log(`Sending ${req.name} reading...`);\n    pm.sendRequest({\n      url: pm.environment.get('chirpstack_url'),\n      method: 'POST'\n    });\n  }, delay * index);\n});\n\nconsole.log('All readings scheduled for sending');"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "chirpstack_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "deviceName",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "timestamp",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+.dashboard-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: var(--gray-50);
+}
+
+.dashboard-content {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.notifications-sidebar {
+  width: 350px;
+  background: white;
+  border-left: 1px solid var(--gray-200);
+  overflow-y: auto;
+  padding: 1.5rem;
+  box-shadow: -2px 0 10px rgba(0, 0, 0, 0.05);
+}
+
+.dashboard-main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2rem;
+}
+
+.dashboard-section {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.dashboard-section h2 {
+  font-size: 1.3rem;
+  margin-bottom: 1.5rem;
+  color: var(--gray-900);
+}
+
+.time-range-selector {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+}
+
+.time-range-selector button {
+  padding: 0.75rem 1.5rem;
+  background-color: white;
+  border: 2px solid var(--gray-300);
+  border-radius: 6px;
+  font-weight: 500;
+  color: var(--gray-700);
+  transition: all 0.3s ease;
+}
+
+.time-range-selector button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.time-range-selector button.active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+.device-selector {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  max-width: 250px;
+}
+
+.device-selector h3 {
+  margin-bottom: 1rem;
+  font-size: 1rem;
+  color: var(--gray-900);
+}
+
+.device-button {
+  display: block;
+  width: 100%;
+  padding: 0.75rem;
+  margin-bottom: 0.5rem;
+  background-color: var(--gray-100);
+  border: 2px solid transparent;
+  border-radius: 6px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--gray-700);
+  transition: all 0.3s ease;
+}
+
+.device-button:hover {
+  background-color: var(--gray-200);
+}
+
+.device-button.active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+@media (max-width: 1024px) {
+  .notifications-sidebar {
+    width: 300px;
+  }
+
+  .dashboard-main {
+    padding: 1.5rem;
+  }
+
+  .device-selector {
+    bottom: 1rem;
+    right: 1rem;
+    max-width: 200px;
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard-content {
+    flex-direction: column;
+  }
+
+  .notifications-sidebar {
+    width: 100%;
+    border-left: none;
+    border-bottom: 1px solid var(--gray-200);
+    max-height: 300px;
+  }
+
+  .dashboard-main {
+    padding: 1rem;
+  }
+
+  .dashboard-section {
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .time-range-selector {
+    gap: 0.5rem;
+  }
+
+  .time-range-selector button {
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  .device-selector {
+    position: static;
+    margin-top: 1.5rem;
+    max-width: 100%;
+  }
+}
