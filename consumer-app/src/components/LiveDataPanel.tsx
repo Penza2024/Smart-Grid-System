@@ -8,6 +8,11 @@ export const LiveDataPanel: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
+    // Initialize ESP32 service with default device if env var is set
+    const esp32Url = import.meta.env.VITE_ESP32_URL || `http://${esp32Ip}`;
+    esp32Service.addDevice('default', esp32Url, '');
+    esp32Service.setDefaultDevice('default');
+
     // Subscribe to live readings
     const unsubscribeReadings = esp32Service.subscribe((reading) => {
       setLiveReading(reading);
@@ -19,19 +24,21 @@ export const LiveDataPanel: React.FC = () => {
     });
 
     // Start polling
-    esp32Service.startPolling(2000); // Poll every 2 seconds
+    esp32Service.startPolling('default', 2000); // Poll every 2 seconds
 
     // Cleanup
     return () => {
       unsubscribeReadings();
       unsubscribeStatus();
-      esp32Service.stopPolling();
+      esp32Service.stopPolling('default');
     };
   }, []);
 
   const handleIpChange = () => {
-    esp32Service.setESP32Url(`http://${esp32Ip}`);
-    esp32Service.startPolling(2000);
+    // Add device with the new IP address
+    esp32Service.addDevice('default', `http://${esp32Ip}`, '');
+    esp32Service.setDefaultDevice('default');
+    esp32Service.startPolling('default', 2000);
     setShowSettings(false);
   };
 

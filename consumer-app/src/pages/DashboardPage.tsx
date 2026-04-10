@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
+import { LiveDataPanel } from '../components/LiveDataPanel';
 import { EnergyOverview } from '../components/EnergyOverview';
 import { ConsumptionChart } from '../components/ConsumptionChart';
 import { BuyingPatterns } from '../components/BuyingPatterns';
@@ -9,6 +10,9 @@ import { HistoricalAnalysis } from '../components/HistoricalAnalysis';
 import { CSVExport } from '../components/CSVExport';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { Header } from '../components/Header';
+import { HourlyDataTable } from '../components/HourlyDataTable';
+import { HourlyGaugeChart } from '../components/HourlyGaugeChart';
+import { PersonalizedInsights } from '../components/PersonalizedInsights';
 import type { Device } from '../types';
 import '../styles/dashboard.css';
 
@@ -68,9 +72,31 @@ export function DashboardPage() {
         )}
 
         <main className="dashboard-main">
-          {/* Energy Overview */}
+          {/* Live Data from ESP32 */}
+          <section className="dashboard-section">
+            <LiveDataPanel />
+          </section>
+
+          {/* Energy Overview with Budget Tracking */}
           <section className="dashboard-section">
             <EnergyOverview deviceId={selectedDevice.id} />
+          </section>
+
+          {/* Personalized Insights */}
+          <section className="dashboard-section">
+            <PersonalizedInsights deviceId={selectedDevice.id} />
+          </section>
+
+          {/* Hourly Data Visualization */}
+          <section className="dashboard-section dashboard-grid-2">
+            <div>
+              <h2>Hourly Breakdown</h2>
+              <HourlyGaugeChart deviceId={selectedDevice.id} />
+            </div>
+            <div>
+              <h2>Hourly Usage Data</h2>
+              <HourlyDataTable deviceId={selectedDevice.id} />
+            </div>
           </section>
 
           {/* Time Range Selector */}

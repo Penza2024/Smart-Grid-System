@@ -261,17 +261,85 @@
     </div>
     
     <script>
+        // ============================================================================
+        // SUPABASE CONFIGURATION (Local PostgREST)
+        // ============================================================================
+        const SUPABASE_URL = 'http://localhost:3001';
         const API_URL = 'http://localhost:3001';
         
-        // Check API status on load
+        // ============================================================================
+        // SUPABASE FETCH HELPER (Local PostgREST - No Auth Required)
+        // ============================================================================
+        async function fetchFromSupabase(table, options = {}) {
+            const {
+                select = '*',
+                filters = [],
+                order = null,
+                limit = null,
+                offset = 0
+            } = options;
+
+            let url = `${SUPABASE_URL}/${table}?select=${encodeURIComponent(select)}`;
+            
+            // Add filters
+            filters.forEach(filter => {
+                url += `&${filter}`;
+            });
+            
+            // Add ordering
+            if (order) {
+                url += `&order=${order}`;
+            }
+            
+            // Add limit
+            if (limit) {
+                url += `&limit=${limit}`;
+            }
+            
+            // Add offset
+            if (offset > 0) {
+                url += `&offset=${offset}`;
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                return await response.json();
+            } catch (error) {
+                throw new Error(`Supabase fetch failed: ${error.message}`);
+            }
+        }
+        
+        // ============================================================================
+        // INITIALIZATION
+        // ============================================================================
         window.addEventListener('load', () => {
             checkStatus();
+            // Auto-load notifications and prices on page load
+            loadNotifications();
+            loadPrices();
         });
         
         async function checkStatus() {
             try {
-                const response = await fetch(API_URL + '/');
-                if (response.ok) {
+                // Check PostgREST API
+                const response = await fetch(`${SUPABASE_URL}/`, {
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+                
+                if (response.ok || response.status === 404) {
+                    // 404 is OK - means API is responding
                     document.getElementById('api-status').classList.remove('error');
                     document.getElementById('api-status-text').textContent = 'Connected';
                     document.getElementById('db-status').classList.remove('error');
@@ -347,8 +415,30 @@
             const element = document.getElementById('prices-content');
             element.innerHTML = '<p class="loading">Loading...</p>';
             try {
-                const data = await fetchData('energy_prices?limit=10&order=timestamp.desc');
-                displayData('prices-content', data);
+                const data = await fetchFromSupabase('energy_prices', {
+                    select: 'id,price_per_kwh_zmw,tariff_type,created_at',
+                    order: 'created_at.desc',
+                    limit: 10
+                });
+                
+                if (Array.isArray(data) && data.length > 0) {
+                    let html = '<div class="metrics">';
+                    data.forEach(price => {
+                        html += `
+                            <div class="metric">
+                                <span class="metric-label">${price.tariff_type || 'N/A'}</span>
+                                <span class="metric-value">ZMW ${price.price_per_kwh_zmw?.toFixed(4) || 'N/A'}/kWh</span>
+                            </div>
+                            <div class="metric" style="font-size: 12px; color: #999;">
+                                <span>${new Date(price.created_at).toLocaleString()}</span>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    element.innerHTML = html;
+                } else {
+                    element.innerHTML = '<p class="loading">No prices found</p>';
+                }
             } catch (error) {
                 element.innerHTML = `<p class="error">${error.message}</p>`;
             }
@@ -369,8 +459,38 @@
             const element = document.getElementById('notifications-content');
             element.innerHTML = '<p class="loading">Loading...</p>';
             try {
-                const data = await fetchData('notifications_log?limit=10&order=created_at.desc');
-                displayData('notifications-content', data);
+                const data = await fetchFromSupabase('notifications_log', {
+                    select: 'id,type,message,read,created_at',
+                    filters: ['read=eq.false'],
+                    order: 'created_at.desc',
+                    limit: 10
+                });
+                
+                if (Array.isArray(data) && data.length > 0) {
+                    let html = '<div class="notifications-list">';
+                    data.forEach(notif => {
+                        const typeEmoji = {
+                            'price_alert': '💰',
+                            'consumption_alert': '⚡',
+                            'device_alert': '🔌',
+                            'system_alert': '⚠️'
+                        }[notif.type] || '📢';
+                        
+                        html += `
+                            <div class="notification-item" style="padding: 10px; border-left: 3px solid #667eea; margin-bottom: 10px; background: #f9f9f9; border-radius: 3px;">
+                                <div style="display: flex; justify-content: space-between; align-items: start;">
+                                    <span style="font-weight: bold;">${typeEmoji} ${notif.type}</span>
+                                    <span style="font-size: 11px; color: #999;">${new Date(notif.created_at).toLocaleString()}</span>
+                                </div>
+                                <p style="margin: 8px 0 0 0; color: #333;">${notif.message}</p>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    element.innerHTML = html;
+                } else {
+                    element.innerHTML = '<p class="loading">No unread notifications</p>';
+                }
             } catch (error) {
                 element.innerHTML = `<p class="error">${error.message}</p>`;
             }
