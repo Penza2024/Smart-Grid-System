@@ -2,6 +2,7 @@
 // Bypasses Supabase client library to work with simple REST API
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
 export type LatestReading = {
   device_id: string;
@@ -25,13 +26,20 @@ export async function fetchLatestReadingsWithCoords(): Promise<LatestReading[]> 
     // eslint-disable-next-line no-console
     console.log('[API] Fetching latest readings from', API_URL);
     
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+    
+    // Add authorization header if we have a key
+    if (SUPABASE_KEY) {
+      headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+    }
+    
     // Query raw_readings with device info
     const response = await fetch(
       `${API_URL}/raw_readings?select=*&order=timestamp.desc&limit=100`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 
@@ -45,9 +53,7 @@ export async function fetchLatestReadingsWithCoords(): Promise<LatestReading[]> 
     const devicesResponse = await fetch(
       `${API_URL}/devices`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 
@@ -106,13 +112,20 @@ export async function fetchLatestReadingsInBBox(
     // eslint-disable-next-line no-console
     console.log('[API] Fetching readings in bbox:', { latMin, latMax, lonMin, lonMax });
     
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+    
+    // Add authorization header if we have a key
+    if (SUPABASE_KEY) {
+      headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+    }
+    
     // Fetch all devices first
     const devicesResponse = await fetch(
       `${API_URL}/devices`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 
@@ -141,9 +154,7 @@ export async function fetchLatestReadingsInBBox(
     const readingsResponse = await fetch(
       `${API_URL}/raw_readings?order=timestamp.desc&limit=1000`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 

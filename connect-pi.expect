@@ -1,0 +1,39 @@
+#!/usr/bin/expect -f
+
+# Automated SSH connection to Pi Zero
+# Usage: expect connect-pi.expect [command]
+
+set host "penza.local"
+set user "pi"
+set password "666666"
+set timeout 10
+
+# Get command from arguments if provided
+set cmd [lindex $argv 0]
+
+if {$cmd eq ""} {
+    # Interactive shell
+    spawn ssh -o StrictHostKeyChecking=no $user@$host
+} else {
+    # Run specific command
+    spawn ssh -o StrictHostKeyChecking=no $user@$host $cmd
+}
+
+# Handle password prompt
+expect {
+    "password:" {
+        send "$password\r"
+        expect eof
+    }
+    "Permission denied" {
+        puts "Authentication failed"
+        exit 1
+    }
+    eof {
+        # Connection closed
+    }
+    timeout {
+        puts "Connection timeout"
+        exit 1
+    }
+}

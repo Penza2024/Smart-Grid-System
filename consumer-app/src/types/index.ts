@@ -6,43 +6,50 @@ export interface User {
   name: string;
   phone?: string;
   address?: string;
-  created_at: string;
+  created_at?: string;
 }
 
-// Device/Meter types
+// Device/Meter types — mirrors the `devices` table (pk = MAC address)
 export interface Device {
-  id: string;
-  user_id: string;
+  id: string;            // MAC hex string — matches energy_readings.device_id
+  user_id?: string | null;
   name: string;
   location: string;
+  latitude?: number;
+  longitude?: number;
   device_type: string;
+  ip_address?: string | null;
+  firmware_version?: string | null;
+  status?: string;
+  last_seen_at?: string | null;
   created_at: string;
 }
 
-// Reading types
+// Reading types — mirrors the `raw_readings` view
 export interface Reading {
   id: string;
   device_id: string;
+  device_name?: string | null;
   timestamp: string;
-  voltage: number;
-  current: number;
-  power_w: number;
-  energy_kwh: number;
-  power_factor: number;
-  frequency: number;
+  voltage: number | null;
+  current: number | null;
+  power_w: number | null;       // view alias: energy_readings.power
+  energy_kwh: number | null;    // view alias: energy_readings.energy
+  power_factor: number | null;  // nullable — sensor can fail
+  frequency: number | null;     // nullable — sensor can fail
+  battery_voltage: number | null;
   created_at: string;
 }
 
-// Daily aggregate types
+// Daily aggregate types — mirrors the `daily_aggregates` view exactly
 export interface DailyAggregate {
-  id: string;
   device_id: string;
   date: string;
-  total_energy_kwh: number;
-  avg_power_w: number;
-  peak_power_w: number;
-  min_power_w: number;
-  created_at: string;
+  total_energy_kwh: number | null;
+  avg_power_w: number | null;
+  peak_power_w: number | null;
+  min_power_w: number | null;
+  reading_count: number;
 }
 
 // Energy price types

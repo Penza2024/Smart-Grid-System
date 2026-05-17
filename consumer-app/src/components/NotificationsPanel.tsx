@@ -1,84 +1,72 @@
-import React, { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { supabase } from '../lib/supabaseClient';
-import { X } from 'lucide-react';
-import type { Notification } from '../types';
-import '../styles/components.css';
 
-export function NotificationsPanel() {
-  const { user } = useAuth();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+import type { GridAlert } from '../types/gridMetrics';
 
-  useEffect(() => {
-    if (!user) return;
+interface NotificationsPanelProps {
+  alerts: GridAlert[];
+}
 
-    const fetchNotifications = async () => {
-      const { data } = await supabase
-        .from('notifications_log')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(50);
+const SEV_STYLE: Record<string, { bg: string; border: string; color: string; icon: string }> = {
+  critical: { bg:'#fef2f2', border:'#fecaca', color:'#991b1b', icon:'🔴' },
+  warning:  { bg:'#fffbeb', border:'#fde68a', color:'#92400e', icon:'🟡' },
+  info:     { bg:'#eff6ff', border:'#bfdbfe', color:'#1e40af', icon:'🔵' },
+};
 
-      if (data) {
-        setNotifications(data);
-        setUnreadCount(data.filter(n => !n.read).length);
-      }
-    };
-
-    fetchNotifications();
-
-    // Subscribe to real-time updates
-    const subscription = supabase
-      .from('notifications_log')
-      .on('INSERT', (payload) => {
-        if (payload.new.user_id === user.id) {
-          setNotifications(prev => [payload.new, ...prev].slice(0, 50));
-          setUnreadCount(prev => prev + 1);
-        }
-      })
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [user]);
-
-  const markAsRead = async (id: string) => {
-    await supabase
-      .from('notifications_log')
-      .update({ read: true })
-      .eq('id', id);
-
-    setNotifications(prev =>
-      prev.map(n => (n.id === id ? { ...n, read: true } : n))
+export function NotificationsPanel({ alerts }: NotificationsPanelProps) {
+  if (alerts.length === 0) {
+    return (
+      <div className="notifications-panel">
+        <h2>System Alerts</h2>
+        <div className="no-alerts" style={{ padding:'24px', textAlign:'center', color:'#6b7280', background:'#f9fafb', borderRadius:10 }}>
+          <div style={{ fontSize:32, marginBottom:8 }}>✅</div>
+          <p>No active alerts. System operating normally.</p>
+        </div>
+      </div>
     );
-    setUnreadCount(prev => Math.max(0, prev - 1));
-  };
+  }
+
+  const grouped = { critical: [] as GridAlert[], warning: [] as GridAlert[], info: [] as GridAlert[] };
+  for (const a of alerts) {
+    const sev = (a.severity in grouped ? a.severity : 'info') as keyof typeof grouped;
+    grouped[sev].push(a);
+  }
 
   return (
     <div className="notifications-panel">
-      <h3>Notifications {unreadCount > 0 && <span className="badge">{unreadCount}</span>}</h3>
-      <div className="notifications-list">
-        {notifications.length === 0 ? (
-          <div className="empty">No notifications</div>
-        ) : (
-          notifications.map(notif => (
-            <div key={notif.id} className={`notification ${notif.type} ${notif.read ? 'read' : 'unread'}`}>
-              <div className="notification-content">
-                <p className="message">{notif.message}</p>
-                <small className="time">{new Date(notif.created_at).toLocaleString()}</small>
-              </div>
-              {!notif.read && (
-                <button onClick={() => markAsRead(notif.id)} className="mark-read">
-                  ✓
-                </button>
-              )}
+      <h2>System Alerts <span style={{ fontSize:13, fontWeight:400, color:'#6b7280' }}>({alerts.length} active)</span></h2>
+
+      {(['critical','warning','info'] as const).map(sev => {
+        if (!grouped[sev].length) return null;
+        const st = SEV_STYLE[sev];
+        return (
+          <div key={sev} style={{ marginBottom:16 }}>
+            <h3 style={{ fontSize:13, fontWeight:700, textTransform:'uppercase', letterSpacing:'.5px', color: st.color, marginBottom:8 }}>
+              {st.icon} {sev} ({grouped[sev].length})
+            </h3>
+            <div className="alerts-list">
+              {grouped[sev].map(alert => (
+                <div
+                  key={alert.id}
+                  style={{ background: st.bg, border:`1px solid ${st.border}`, borderRadius:10, padding:'14px 16px', marginBottom:10 }}
+                >
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:6 }}>
+                    <h4 style={{ margin:0, fontSize:14, fontWeight:700, color: st.color }}>{alert.title}</h4>
+                    <span style={{ fontSize:11, color:'#6b7280', whiteSpace:'nowrap', marginLeft:12 }}>
+                      {new Date(alert.timestamp).toLocaleString()}
+                    </span>
+                  </div>
+                  <p style={{ margin:'0 0 6px', fontSize:13, color:'#374151' }}>{alert.message}</p>
+                  {alert.affectedArea && (
+                    <p style={{ margin:'0 0 4px', fontSize:12, color:'#6b7280' }}>Area: {alert.affectedArea}</p>
+                  )}
+                  <div style={{ fontSize:12, background:'rgba(0,0,0,.04)', borderRadius:6, padding:'6px 10px', color:'#374151' }}>
+                    <strong>Action: </strong>{alert.recommendedAction}
+                  </div>
+                </div>
+              ))}
             </div>
-          ))
-        )}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

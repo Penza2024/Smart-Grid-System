@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
-import { dataService } from '../services/dataService';
+import { useState } from 'react';
+import { supabase } from '../lib/supabaseClient';
 import { Download } from 'lucide-react';
-import '../styles/components.css';
 
 interface CSVExportProps {
   deviceId: string;
@@ -17,7 +16,14 @@ export function CSVExport({ deviceId, deviceName }: CSVExportProps) {
       const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
       const endDate = new Date().toISOString();
 
-      const readings = await dataService.getReadingsByDateRange(deviceId, startDate, endDate);
+      const { data: readings } = await supabase
+        .from('energy_readings')
+        .select('timestamp, voltage, current, power_w, energy, power_factor, frequency')
+        .eq('device_id', deviceId)
+        .gte('timestamp', startDate)
+        .lte('timestamp', endDate)
+        .order('timestamp', { ascending: true });
+      if (!readings) return;
 
       // Convert to CSV
       const headers = ['Timestamp', 'Voltage (V)', 'Current (A)', 'Power (W)', 'Energy (kWh)', 'Power Factor', 'Frequency (Hz)'];
@@ -26,12 +32,12 @@ export function CSVExport({ deviceId, deviceName }: CSVExportProps) {
         row.voltage?.toFixed(2) || '',
         row.current?.toFixed(2) || '',
         row.power_w?.toFixed(2) || '',
-        row.energy_kwh?.toFixed(4) || '',
+        row.energy?.toFixed(4) || '',
         row.power_factor?.toFixed(2) || '',
         row.frequency?.toFixed(1) || '',
       ]);
 
-      const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n');
+      const csv = [headers, ...rows].map(row => row.map((cell: string) => `"${cell}"`).join(',')).join('\n');
 
       // Download
       const blob = new Blob([csv], { type: 'text/csv' });

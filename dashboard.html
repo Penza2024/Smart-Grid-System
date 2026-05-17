@@ -178,7 +178,7 @@
     <div class="container">
         <header>
             <h1>⚡ Smart Grid Energy Monitor</h1>
-            <p>Local Supabase Dashboard</p>
+            <p>Remote Supabase Dashboard &mdash; <code>flfrkvrgfotiygkthqig.supabase.co</code></p>
             <div class="status">
                 <div class="status-item">
                     <div class="status-dot" id="api-status"></div>
@@ -188,6 +188,10 @@
                     <div class="status-dot" id="db-status"></div>
                     <span>Database: <strong id="db-status-text">Checking...</strong></span>
                 </div>
+            </div>
+            <div style="margin-top: 15px; display: flex; gap: 10px; flex-wrap: wrap;">
+                <button onclick="checkStatus()" style="background: #4caf50;">🔄 Check Status</button>
+                <button onclick="toggleAutoRefresh()" id="auto-refresh-btn" style="background: #2196F3;">⏱️ Auto-Refresh: ON</button>
             </div>
         </header>
         
@@ -262,13 +266,20 @@
     
     <script>
         // ============================================================================
-        // SUPABASE CONFIGURATION (Local PostgREST)
+        // CONFIGURATION — update ANON_KEY with the value from your Supabase
+        // project dashboard: Settings → API → Project API keys → anon/public
         // ============================================================================
-        const SUPABASE_URL = 'http://localhost:3001';
-        const API_URL = 'http://localhost:3001';
+        const SUPABASE_PROJECT_URL = 'https://flfrkvrgfotiygkthqig.supabase.co';
+        const API_URL = `${SUPABASE_PROJECT_URL}/rest/v1`;
+        // Replace the value below with your actual anon key from Supabase dashboard
+        const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.REPLACE_WITH_REAL_ANON_KEY';
+        const AUTO_REFRESH_INTERVAL = 5000; // 5 seconds
+        
+        let autoRefreshEnabled = true;
+        let refreshIntervals = {};
         
         // ============================================================================
-        // SUPABASE FETCH HELPER (Local PostgREST - No Auth Required)
+        // SUPABASE FETCH HELPER
         // ============================================================================
         async function fetchFromSupabase(table, options = {}) {
             const {
@@ -279,24 +290,20 @@
                 offset = 0
             } = options;
 
-            let url = `${SUPABASE_URL}/${table}?select=${encodeURIComponent(select)}`;
+            let url = `${API_URL}/${table}?select=${encodeURIComponent(select)}`;
             
-            // Add filters
             filters.forEach(filter => {
                 url += `&${filter}`;
             });
             
-            // Add ordering
             if (order) {
                 url += `&order=${order}`;
             }
             
-            // Add limit
             if (limit) {
                 url += `&limit=${limit}`;
             }
             
-            // Add offset
             if (offset > 0) {
                 url += `&offset=${offset}`;
             }
@@ -305,8 +312,11 @@
                 const response = await fetch(url, {
                     method: 'GET',
                     headers: {
-                        'Accept': 'application/json'
-                    }
+                        'Accept': 'application/json',
+                        'apikey': ANON_KEY,
+                        'Authorization': `Bearer ${ANON_KEY}`,
+                    },
+                    cache: 'no-cache'
                 });
 
                 if (!response.ok) {
@@ -320,30 +330,24 @@
         }
         
         // ============================================================================
-        // INITIALIZATION
+        // STATUS CHECKING
         // ============================================================================
-        window.addEventListener('load', () => {
-            checkStatus();
-            // Auto-load notifications and prices on page load
-            loadNotifications();
-            loadPrices();
-        });
-        
         async function checkStatus() {
             try {
-                // Check PostgREST API
-                const response = await fetch(`${SUPABASE_URL}/`, {
+                const response = await fetch(`${API_URL}/`, {
                     headers: {
-                        'Accept': 'application/json'
-                    }
+                        'Accept': 'application/json',
+                        'apikey': ANON_KEY,
+                    },
+                    cache: 'no-cache'
                 });
                 
                 if (response.ok || response.status === 404) {
-                    // 404 is OK - means API is responding
                     document.getElementById('api-status').classList.remove('error');
                     document.getElementById('api-status-text').textContent = 'Connected';
                     document.getElementById('db-status').classList.remove('error');
                     document.getElementById('db-status-text').textContent = 'Connected';
+                    return true;
                 } else {
                     throw new Error('API not responding');
                 }
@@ -352,13 +356,23 @@
                 document.getElementById('api-status-text').textContent = 'Disconnected';
                 document.getElementById('db-status').classList.add('error');
                 document.getElementById('db-status-text').textContent = 'Disconnected';
+                return false;
             }
         }
         
+        // ============================================================================
+        // DATA FETCHING
+        // ============================================================================
         async function fetchData(endpoint) {
             try {
-                const response = await fetch(`${API_URL}/${endpoint}`);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const response = await fetch(`${API_URL}/${endpoint}`, {
+                    headers: {
+                        'apikey': ANON_KEY,
+                        'Authorization': `Bearer ${ANON_KEY}`,
+                    },
+                    cache: 'no-cache'
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
                 return await response.json();
             } catch (error) {
                 throw new Error(`Failed to fetch ${endpoint}: ${error.message}`);
@@ -378,6 +392,35 @@
             document.getElementById(elementId).innerHTML = '<p class="loading">Cleared</p>';
         }
         
+        // ============================================================================
+        // AUTO-REFRESH MANAGEMENT
+        // ============================================================================
+        function startAutoRefresh(elementId, loadFunction, interval = AUTO_REFRESH_INTERVAL) {
+            if (refreshIntervals[elementId]) {
+                clearInterval(refreshIntervals[elementId]);
+            }
+            
+            // Load immediately
+            loadFunction();
+            
+            // Then set up interval
+            refreshIntervals[elementId] = setInterval(() => {
+                if (autoRefreshEnabled) {
+                    loadFunction();
+                }
+            }, interval);
+        }
+        
+        function stopAutoRefresh(elementId) {
+            if (refreshIntervals[elementId]) {
+                clearInterval(refreshIntervals[elementId]);
+                delete refreshIntervals[elementId];
+            }
+        }
+        
+        // ============================================================================
+        // LOAD FUNCTIONS
+        // ============================================================================
         async function loadUsers() {
             const element = document.getElementById('users-content');
             element.innerHTML = '<p class="loading">Loading...</p>';
@@ -495,6 +538,45 @@
                 element.innerHTML = `<p class="error">${error.message}</p>`;
             }
         }
+        
+        // ============================================================================
+        // INITIALIZATION
+        // ============================================================================
+        function toggleAutoRefresh() {
+            autoRefreshEnabled = !autoRefreshEnabled;
+            const btn = document.getElementById('auto-refresh-btn');
+            if (autoRefreshEnabled) {
+                btn.textContent = '⏱️ Auto-Refresh: ON';
+                btn.style.background = '#2196F3';
+                // Restart all intervals
+                startAutoRefresh('prices-content', loadPrices, AUTO_REFRESH_INTERVAL);
+                startAutoRefresh('notifications-content', loadNotifications, AUTO_REFRESH_INTERVAL);
+                startAutoRefresh('readings-content', loadReadings, AUTO_REFRESH_INTERVAL * 2);
+            } else {
+                btn.textContent = '⏱️ Auto-Refresh: OFF';
+                btn.style.background = '#999';
+            }
+        }
+        
+        window.addEventListener('load', () => {
+            checkStatus();
+            
+            // Start auto-refresh for key data
+            startAutoRefresh('prices-content', loadPrices, AUTO_REFRESH_INTERVAL);
+            startAutoRefresh('notifications-content', loadNotifications, AUTO_REFRESH_INTERVAL);
+            startAutoRefresh('readings-content', loadReadings, AUTO_REFRESH_INTERVAL * 2);
+            
+            // Check status periodically
+            setInterval(checkStatus, 10000);
+        });
+        
+        // Stop auto-refresh when page unloads
+        window.addEventListener('beforeunload', () => {
+            autoRefreshEnabled = false;
+            Object.keys(refreshIntervals).forEach(key => {
+                clearInterval(refreshIntervals[key]);
+            });
+        });
     </script>
 </body>
 </html>

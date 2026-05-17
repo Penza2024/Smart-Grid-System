@@ -2,6 +2,7 @@
 // Fetches all data from the local database
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
 export type EnergyReading = {
   device_id: string;
@@ -27,12 +28,19 @@ export async function fetchDeviceHistory(
   console.log(`[Energy History] Fetching readings for ${deviceId} from last ${hoursBack} hours...`);
 
   try {
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+    
+    // Add authorization header if we have a key
+    if (SUPABASE_KEY) {
+      headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+    }
+
     const response = await fetch(
       `${API_URL}/raw_readings?device_id=eq.${deviceId}&timestamp=gte.${startTime.toISOString()}&order=timestamp.asc`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 
@@ -74,12 +82,19 @@ export async function fetchHourlyAggregation(hoursBack: number = 24): Promise<an
   console.log(`[Energy History] Fetching hourly aggregation for last ${hoursBack} hours...`);
 
   try {
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+    
+    // Add authorization header if we have a key
+    if (SUPABASE_KEY) {
+      headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+    }
+
     const response = await fetch(
       `${API_URL}/raw_readings?timestamp=gte.${startTime.toISOString()}&order=timestamp.asc`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 
@@ -136,12 +151,19 @@ export async function fetchDailyTotals(daysBack: number = 30): Promise<any[]> {
   console.log(`[Energy History] Fetching daily totals for last ${daysBack} days...`);
 
   try {
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+    
+    // Add authorization header if we have a key
+    if (SUPABASE_KEY) {
+      headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+    }
+
     const response = await fetch(
       `${API_URL}/raw_readings?timestamp=gte.${startTime.toISOString()}&order=timestamp.asc`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-        }
+        headers
       }
     );
 

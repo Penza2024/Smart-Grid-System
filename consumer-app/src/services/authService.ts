@@ -1,5 +1,17 @@
-// Direct REST API authentication service (no Supabase auth required)
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+// Authentication service — calls the authenticate-consumer Edge Function
+// which generates a Supabase-compatible JWT using the project JWT secret.
+
+const SUPABASE_URL =
+  import.meta.env.VITE_SUPABASE_URL ||
+  'https://flfrkvrgfotiygkthqig.supabase.co';
+
+export const ANON_KEY: string =
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  '';
+
+// Edge Function endpoint for meter-number login
+const AUTH_ENDPOINT = `${SUPABASE_URL}/functions/v1/authenticate-consumer`;
 
 export interface AuthResponse {
   user: {
@@ -18,86 +30,65 @@ export interface User {
   email: string;
 }
 
-// Simple JWT token storage
 const TOKEN_KEY = 'auth_token';
-const USER_KEY = 'auth_user';
+const USER_KEY  = 'auth_user';
 
 export const authService = {
-  // Login with meter number and password
   async login(meterNumber: string, password: string): Promise<AuthResponse> {
-    try {
-      const response = await fetch(`${API_URL}/rpc/authenticate_user`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          p_meter_number: meterNumber,
-          p_password: password,
-        }),
-      });
+    const response = await fetch(AUTH_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': ANON_KEY,
+      },
+      body: JSON.stringify({
+        p_meter_number: meterNumber,
+        p_password: password,
+      }),
+    });
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Login failed');
-      }
-
-      const responseData = await response.json();
-      
-      // PostgREST might wrap RPC responses in an array, or return directly
-      let data;
-      if (Array.isArray(responseData)) {
-        data = responseData[0];
-      } else {
-        data = responseData;
-      }
-      
-      console.log('Auth response:', data);
-      
-      if (!data || !data.token || !data.user) {
-        throw new Error('Invalid response from server');
-      }
-      
-      // Store token and user
-      localStorage.setItem(TOKEN_KEY, data.token);
-      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
-      
-      console.log('User stored in localStorage:', data.user);
-
-      return data;
-    } catch (error) {
-      throw error;
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error((err as { error?: string }).error || 'Login failed');
     }
+
+    const data: AuthResponse = await response.json();
+
+    if (!data.token || !data.user) {
+      throw new Error('Invalid response from authentication server');
+    }
+
+    localStorage.setItem(TOKEN_KEY, data.token);
+    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+
+    return data;
   },
 
-  // Get current user from storage
   getCurrentUser(): User | null {
-    const userStr = localStorage.getItem(USER_KEY);
-    return userStr ? JSON.parse(userStr) : null;
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
   },
 
-  // Get stored token
   getToken(): string | null {
     return localStorage.getItem(TOKEN_KEY);
   },
 
-  // Check if user is authenticated
   isAuthenticated(): boolean {
     return !!localStorage.getItem(TOKEN_KEY);
   },
 
-  // Logout
   logout(): void {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
   },
 
-  // Get auth headers for API requests
+  // Returns headers suitable for Supabase REST API calls
   getAuthHeaders(): Record<string, string> {
     const token = this.getToken();
     return {
       'Content-Type': 'application/json',
-      ...(token && { 'Authorization': `Bearer ${token}` }),
+      'apikey': ANON_KEY,
+      'Authorization': token ? `Bearer ${token}` : `Bearer ${ANON_KEY}`,
     };
   },
 };

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { AlertCircle, Zap } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import '../styles/auth.css';
 
 export function LoginPage() {
@@ -37,9 +37,18 @@ export function LoginPage() {
     <div className="auth-container">
       <div className="auth-card">
         <div className="auth-header">
-          <Zap className="auth-icon" />
-          <h1>Smart Grid Consumer</h1>
-          <p>Monitor your energy usage</p>
+          {/* ZESCO lightning bolt logo */}
+          <div className="auth-logo">
+            <svg viewBox="0 0 40 40" width="36" height="36" aria-label="ZESCO logo">
+              <polygon
+                points="24,3 10,23 20,23 16,37 30,17 20,17"
+                fill="currentColor"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <h1>ZESCO</h1>
+          <p>Grid Management System — Operator Portal</p>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
