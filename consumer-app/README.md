@@ -328,23 +328,26 @@ Target: >80% code coverage
 npm run build
 ```
 
-### Deploy to Vercel
+### Deploy to Vercel (Free Tier)
 
-```bash
-vercel deploy
-```
+See the main project docs for full instructions:
+- [`docs/07_vercel_deployment.md`](../docs/07_vercel_deployment.md) — Vercel-specific guide
+- [`README.md`](../README.md#vercel-deployment-free-tier) — Quick deployment section
 
-### Deploy to Netlify
-
-```bash
-netlify deploy --prod --dir=dist
-```
+Quick steps:
+1. Push repo to GitHub
+2. Vercel → Add New Project → Import repo → Root directory: `consumer-app`
+3. Framework: Vite, Build: `npm run build`, Output: `dist`
+4. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` as env vars
+5. Deploy
 
 ### Environment Variables
 
 Set these in your deployment platform:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
+- `VITE_API_URL`
+- `VITE_APP_NAME`
 
 ## Troubleshooting
 

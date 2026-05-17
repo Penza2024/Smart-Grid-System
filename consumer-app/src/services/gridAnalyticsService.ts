@@ -51,7 +51,7 @@ export const gridAnalyticsService = {
   async getGridMetrics(): Promise<GridMetrics> {
     const { data: rows } = await supabase
       .from('energy_readings')
-      .select('power, frequency, power_factor')   // column is "power", not "power_w"
+      .select('power_w, power, frequency, power_factor')
       .order('timestamp', { ascending: false })
       .limit(200);
 
@@ -61,9 +61,11 @@ export const gridAnalyticsService = {
                renewablePercentage: 0, gridStability: 'stable' };
     }
 
-    const total  = rows.reduce((s, r) => s + (r.power || 0), 0);
+    const pw = (r: { power_w?: number | null; power?: number | null }) =>
+      r.power_w ?? r.power ?? 0;
+    const total  = rows.reduce((s, r) => s + pw(r), 0);
     const avg    = total / rows.length;
-    const peak   = Math.max(...rows.map(r => r.power || 0));
+    const peak   = Math.max(...rows.map(r => pw(r)));
     const load   = (total / (GRID_CAPACITY_MW * 1e6)) * 100;
 
     const { data: renewable } = await supabase
@@ -89,7 +91,7 @@ export const gridAnalyticsService = {
   async getLocationClusters(): Promise<LocationCluster[]> {
     const { data: rows } = await supabase
       .from('energy_readings')
-      .select('device_id, device_name, power, current, voltage, power_factor, energy, latitude, longitude, timestamp')
+      .select('device_id, device_name, power_w, power, current, voltage, power_factor, energy, latitude, longitude, timestamp')
       .order('timestamp', { ascending: false })
       .limit(500);
 
@@ -118,7 +120,7 @@ export const gridAnalyticsService = {
       const [lat, lng] = key.split(',').map(Number);
 
       const clusterDevices = recs.map(r => {
-        const pw = r.power ?? 0;
+        const pw = r.power_w ?? r.power ?? 0;
         totalPower += pw;
         maxPower = Math.max(maxPower, pw);
         return {
@@ -253,7 +255,7 @@ export const gridAnalyticsService = {
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     const { data: rows } = await supabase
       .from('energy_readings')
-      .select('device_id, device_name, voltage, current, power, energy, power_factor, frequency, battery_voltage, cost, latitude, longitude, timestamp')
+      .select('device_id, device_name, voltage, current, power_w, power, energy, power_factor, frequency, battery_voltage, cost, latitude, longitude, timestamp')
       .gte('timestamp', since)
       .order('timestamp', { ascending: true });
 
@@ -273,20 +275,21 @@ export const gridAnalyticsService = {
       const n    = recs.length;
       const last = recs[n - 1];
 
+      const effPow = (r: typeof recs[number]) => r.power_w ?? r.power ?? 0;
       const sumV  = recs.reduce((s, r) => s + (r.voltage        ?? 0), 0);
       const sumPF = recs.reduce((s, r) => s + (r.power_factor   ?? 0), 0);
       const sumHz = recs.reduce((s, r) => s + (r.frequency      ?? 0), 0);
-      const sumPW = recs.reduce((s, r) => s + (r.power          ?? 0), 0);
+      const sumPW = recs.reduce((s, r) => s + effPow(r), 0);
       const sumBt = recs.reduce((s, r) => s + (r.battery_voltage ?? 0), 0);
       const sumCo = recs.reduce((s, r) => s + (r.cost           ?? 0), 0);
 
       const voltages = recs.map(r => r.voltage ?? 0).filter(v => v > 0);
+      const peakPW = Math.max(...recs.map(r => effPow(r)));
       const avgV  = n > 0 ? sumV  / n : 0;
       const avgPF = n > 0 ? sumPF / n : 0;
       const avgHz = n > 0 ? sumHz / n : 0;
       const avgPW = n > 0 ? sumPW / n : 0;
       const avgBt = n > 0 ? sumBt / n : 0;
-      const peakPW = Math.max(...recs.map(r => r.power ?? 0));
 
       const devPct = avgV > 0 ? Math.abs(avgV - VOLTAGE_NOMINAL) / VOLTAGE_NOMINAL * 100 : 0;
       const devHz  = avgHz > 0 ? Math.abs(avgHz - FREQ_NOMINAL) : 0;
@@ -339,7 +342,7 @@ export const gridAnalyticsService = {
     const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
     let q = supabase
       .from('energy_readings')
-      .select('timestamp, power, voltage, energy, cost')
+      .select('timestamp, power_w, power, voltage, energy, cost')
       .gte('timestamp', since)
       .order('timestamp', { ascending: true })
       .limit(hours <= 24 ? 500 : hours <= 168 ? 1000 : 2000);
@@ -348,7 +351,7 @@ export const gridAnalyticsService = {
     if (!data?.length) return [];
     return (data as any[]).map(r => ({
       time:    new Date(r.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      power:   parseFloat((r.power   ?? 0).toFixed(1)),
+      power:   parseFloat(((r.power_w ?? r.power ?? 0) as number).toFixed(1)),
       voltage: parseFloat((r.voltage ?? 0).toFixed(1)),
       energy:  parseFloat((r.energy  ?? 0).toFixed(3)),
       cost:    parseFloat((r.cost    ?? 0).toFixed(3)),

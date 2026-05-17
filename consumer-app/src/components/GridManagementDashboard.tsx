@@ -4,6 +4,10 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar,
 } from 'recharts';
 import { gridAnalyticsService } from '../services/gridAnalyticsService';
+import { utilityAnalyticsService } from '../services/utilityAnalyticsService';
+import type {
+  GridHealthMetrics, RenewableIntegration, PricingStrategy, CustomerConsumptionSummary,
+} from '../services/utilityAnalyticsService';
 import { supabase } from '../lib/supabaseClient';
 import { InteractiveMap } from './InteractiveMap';
 import { RackMeterDetails } from './RackMeterDetails';
@@ -14,6 +18,15 @@ import type {
   GridAlert, DeviceFeatures, DeviceConfig, AdminNotification,
 } from '../types/gridMetrics';
 import '../styles/grid-dashboard.css';
+
+interface UtilityData {
+  metrics: { gridHealth: number; forecastAccuracy: number; renewablePercentage: number; capacityUtilization: number; unresolvedAnomalies: number; recentPeakEvents: number };
+  gridHealth: GridHealthMetrics[];
+  anomalyTrends: { type: string; count: number; severity: string }[];
+  renewable: RenewableIntegration[];
+  topConsumers: CustomerConsumptionSummary[];
+  pricingStrategies: PricingStrategy[];
+}
 
 /* ── Utility sub-components ───────────────────────────────────────────── */
 
@@ -41,10 +54,33 @@ function Skeleton({ h = 80, w = '100%' }: { h?: number; w?: string | number }) {
   return <div className="gmd-skeleton" style={{ height: h, width: w }} />;
 }
 
-function EmptyState({ icon, title, sub }: { icon: string; title: string; sub?: string }) {
+const EMPTY_ICONS: Record<string, JSX.Element> = {
+  device: (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="2" y="7" width="20" height="14" rx="2" stroke="#9ca3af" strokeWidth="1.5"/>
+      <path d="M8 7V5a4 4 0 018 0v2" stroke="#9ca3af" strokeWidth="1.5"/>
+      <circle cx="12" cy="14" r="2" stroke="#9ca3af" strokeWidth="1.5"/>
+    </svg>
+  ),
+  history: (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="#9ca3af" strokeWidth="1.5"/>
+      <path d="M12 7v5l3 3" stroke="#9ca3af" strokeWidth="1.5" strokeLinecap="round"/>
+    </svg>
+  ),
+  chart: (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="12" width="4" height="9" rx="1" stroke="#9ca3af" strokeWidth="1.5"/>
+      <rect x="10" y="7"  width="4" height="14" rx="1" stroke="#9ca3af" strokeWidth="1.5"/>
+      <rect x="17" y="3"  width="4" height="18" rx="1" stroke="#9ca3af" strokeWidth="1.5"/>
+    </svg>
+  ),
+};
+
+function EmptyState({ icon, title, sub }: { icon: keyof typeof EMPTY_ICONS; title: string; sub?: string }) {
   return (
     <div className="gmd-empty">
-      <span className="gmd-empty-icon">{icon}</span>
+      <span className="gmd-empty-icon">{EMPTY_ICONS[icon]}</span>
       <strong>{title}</strong>
       {sub && <span>{sub}</span>}
     </div>
@@ -102,12 +138,17 @@ function NavIcon({ id }: { id: string }) {
         <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zm0 16a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
       </svg>
     ),
+    utility: (
+      <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
+      </svg>
+    ),
   };
   return <span className="gmd-nav-icon">{icons[id] ?? null}</span>;
 }
 
 /* ── Types ────────────────────────────────────────────────────────────── */
-type Tab  = 'overview' | 'map' | 'history' | 'analytics' | 'settings' | 'alerts';
+type Tab  = 'overview' | 'map' | 'history' | 'analytics' | 'settings' | 'alerts' | 'utility';
 type Range = 24 | 168 | 720;
 
 /* ────────────────────────────────────────────────────────────────────── */
@@ -143,6 +184,8 @@ export function GridManagementDashboard() {
   const [notifExpiry,    setNotifExpiry]    = useState('');
   const [sendingNotif,   setSendingNotif]   = useState(false);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [utilityData,    setUtilityData]    = useState<UtilityData | null>(null);
+  const [utilityLoading, setUtilityLoading] = useState(false);
 
   /* ── Data fetching (unchanged) ─── */
   const fetchAll = useCallback(async () => {
@@ -174,14 +217,44 @@ export function GridManagementDashboard() {
 
   useEffect(() => {
     fetchAll();
-    const pollId = setInterval(fetchAll, 30_000);
+    // Poll every 2 minutes — realtime handles live reading updates
+    const pollId = setInterval(fetchAll, 120_000);
 
     const readingsSub = supabase
       .channel('er-live')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'energy_readings' }, (payload) => {
         markLive();
-        if (payload.new?.timestamp) setLastReadingTs(payload.new.timestamp as string);
-        fetchAll();
+        const row = payload.new as Record<string, unknown>;
+        if (row?.timestamp) setLastReadingTs(row.timestamp as string);
+
+        // Live-patch the matching device's metrics so device cards update instantly
+        // without waiting for the next 120 s poll.
+        const deviceId = row?.device_id as string | undefined;
+        if (!deviceId) return;
+
+        setFeatures(prev => {
+          const idx = prev.findIndex(f => f.device_id === deviceId);
+          if (idx === -1) {
+            // Unknown device — do a full refresh to register it
+            fetchAll();
+            return prev;
+          }
+          const f = { ...prev[idx] };
+          const pw = ((row.power_w ?? row.power ?? f.avgPower) as number);
+          // Exponential moving average (α = 0.3) so the display smoothly tracks live power
+          f.avgPower       = parseFloat((f.avgPower * 0.7 + pw * 0.3).toFixed(1));
+          if (row.voltage)          f.avgVoltage     = parseFloat((row.voltage          as number).toFixed(2));
+          if (row.power_factor)     f.avgPowerFactor = parseFloat((row.power_factor     as number).toFixed(3));
+          if (row.frequency)        f.avgFrequency   = parseFloat((row.frequency        as number).toFixed(2));
+          if (row.battery_voltage)  f.avgBattery     = parseFloat((row.battery_voltage  as number).toFixed(2));
+          if (row.energy)           f.totalEnergy    = parseFloat((row.energy           as number).toFixed(3));
+          if (row.cost)             f.totalCost      = parseFloat((row.cost             as number).toFixed(2));
+          f.lastSeen = (row.timestamp as string) ?? f.lastSeen;
+          f.status   = 'online';
+          const updated = [...prev];
+          updated[idx] = f;
+          return updated;
+        });
       })
       .subscribe();
 
@@ -215,6 +288,22 @@ export function GridManagementDashboard() {
     const cfg = deviceConfigs.find(c => c.device_id === configDeviceId);
     if (cfg) { setConfigPrice(String(cfg.price_per_kwh)); setConfigMaxPower(String(cfg.max_power_w)); }
   }, [configDeviceId, deviceConfigs]);
+
+  // Lazy-load utility analytics only when that tab is first opened
+  useEffect(() => {
+    if (activeTab !== 'utility' || utilityData || utilityLoading) return;
+    setUtilityLoading(true);
+    Promise.all([
+      utilityAnalyticsService.getUtilityDashboardMetrics(),
+      utilityAnalyticsService.getGridHealthMetrics(7),
+      utilityAnalyticsService.getAnomalyTrends(),
+      utilityAnalyticsService.getRenewableIntegration(7),
+      utilityAnalyticsService.getTopConsumers(10),
+      utilityAnalyticsService.getPricingStrategies(),
+    ]).then(([metrics, gridHealth, anomalyTrends, renewable, topConsumers, pricingStrategies]) => {
+      setUtilityData({ metrics, gridHealth, anomalyTrends, renewable, topConsumers, pricingStrategies });
+    }).finally(() => setUtilityLoading(false));
+  }, [activeTab, utilityData, utilityLoading]);
 
   /* ── Derived values ─── */
   const criticalAlerts = alerts.filter(a => a.severity === 'critical').length;
@@ -250,6 +339,7 @@ export function GridManagementDashboard() {
     { id: 'analytics', label: 'Analytics' },
     { id: 'settings',  label: 'Settings'  },
     { id: 'alerts',    label: 'Alerts',   badge: criticalAlerts || undefined },
+    { id: 'utility',   label: 'Utility'   },
   ];
 
   /* ── Helpers for KPI card colours ─── */
@@ -271,6 +361,15 @@ export function GridManagementDashboard() {
       <div className="gmd-shell">
         {/* ── Sidebar ──────────────────────────────────────────── */}
         <aside className="gmd-sidebar" aria-label="Dashboard navigation">
+          {/* ZESCO logo */}
+          <div className="gmd-sidebar-brand">
+            <img src="/zesco-logo.png" alt="ZESCO" className="gmd-sidebar-logo" />
+            <div>
+              <div className="gmd-sidebar-brand-name">Grid Management</div>
+              <div className="gmd-sidebar-brand-sub">Lusaka, Zambia</div>
+            </div>
+          </div>
+
           {/* Live status */}
           <div className="gmd-sidebar-status">
             <div className={`gmd-live-pill ${isLive ? 'gmd-live-pill--live' : ''}`}>
@@ -312,7 +411,7 @@ export function GridManagementDashboard() {
           </nav>
 
           <div className="gmd-sidebar-footer">
-            Grid Management v2.0 · Lusaka
+            ZESCO Grid v2.0 · {new Date().getFullYear()}
           </div>
         </aside>
 
@@ -326,7 +425,8 @@ export function GridManagementDashboard() {
                 {/* Critical alert banner */}
                 {criticalAlerts > 0 && (
                   <div className="gmd-alert-banner" role="alert">
-                    🔴 <strong>{criticalAlerts} critical alert{criticalAlerts > 1 ? 's' : ''} require attention</strong>
+                    <span className="gmd-alert-banner-dot" aria-hidden="true" />
+                    <strong>{criticalAlerts} critical alert{criticalAlerts > 1 ? 's' : ''} require attention</strong>
                     <button className="gmd-alert-banner-btn" onClick={() => setActiveTab('alerts')}>
                       View alerts →
                     </button>
@@ -419,7 +519,7 @@ export function GridManagementDashboard() {
                     {loading
                       ? <><Skeleton h={120} /><div style={{ marginTop: 10 }} /><Skeleton h={120} /></>
                       : features.length === 0
-                      ? <EmptyState icon="📡" title="Waiting for ESP32 data" sub="Device syncs every 10 seconds" />
+                      ? <EmptyState icon="device" title="Waiting for ESP32 data" sub="Device syncs every 30 seconds" />
                       : features.map(f => (
                         <div key={f.device_id} className={`gmd-device-card gmd-device-card--${f.status}`}>
                           <div className="gmd-device-header">
@@ -551,7 +651,7 @@ export function GridManagementDashboard() {
                 </div>
                 <div className="gmd-section-bd">
                   {historyLoading ? <Skeleton h={300} /> : historyData.length === 0
-                    ? <EmptyState icon="📭" title="No historical data found" sub="Try a shorter range or check the device is syncing" />
+                    ? <EmptyState icon="history" title="No historical data found" sub="Try a shorter range or check the device is syncing" />
                     : (
                       <>
                         <p className="gmd-chart-label">Power (W)</p>
@@ -683,7 +783,7 @@ export function GridManagementDashboard() {
                 )}
 
                 {clusters.length === 0 && features.length === 0 && (
-                  <EmptyState icon="📊" title="No data yet" sub="Waiting for device readings" />
+                  <EmptyState icon="chart" title="No data yet" sub="Waiting for device readings" />
                 )}
               </>
             )}
@@ -848,6 +948,185 @@ export function GridManagementDashboard() {
                       ))}
                     </div>
                   </div>
+                )}
+              </>
+            )}
+
+            {/* ═══════════════════ UTILITY ANALYTICS ═════════════ */}
+            {activeTab === 'utility' && (
+              <>
+                {utilityLoading && (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '80px 0', color: 'var(--zesco-gray-400)' }}>
+                    <Skeleton h={28} w={200} />
+                    <Skeleton h={120} />
+                    <Skeleton h={120} />
+                  </div>
+                )}
+
+                {!utilityLoading && utilityData && (
+                  <>
+                    {/* KPI row */}
+                    <div className="gmd-kpi-row" aria-label="Utility key metrics">
+                      {[
+                        { label: 'Grid Health',          value: `${utilityData.metrics.gridHealth.toFixed(1)}/100`,         bar: utilityData.metrics.gridHealth,          status: utilityData.metrics.gridHealth > 80 ? 'stable' : utilityData.metrics.gridHealth > 60 ? 'warning' : 'critical' },
+                        { label: 'Forecast Accuracy',    value: `${utilityData.metrics.forecastAccuracy.toFixed(1)}%`,       bar: utilityData.metrics.forecastAccuracy,    status: 'info' },
+                        { label: 'Renewable Mix',        value: `${utilityData.metrics.renewablePercentage.toFixed(1)}%`,    bar: utilityData.metrics.renewablePercentage, status: 'stable' },
+                        { label: 'Capacity Utilization', value: `${utilityData.metrics.capacityUtilization.toFixed(1)}%`,    bar: utilityData.metrics.capacityUtilization, status: utilityData.metrics.capacityUtilization > 85 ? 'critical' : utilityData.metrics.capacityUtilization > 70 ? 'warning' : 'stable' },
+                      ].map(({ label, value, bar, status }) => (
+                        <div key={label} className={`gmd-kpi-card gmd-kpi-card--${status}`}>
+                          <div className="gmd-kpi-label">{label}</div>
+                          <div className="gmd-kpi-value">{value}</div>
+                          <div className="gmd-kpi-progress">
+                            <div className="gmd-kpi-progress-fill" style={{ width: `${Math.min(bar, 100)}%`, background: status === 'critical' ? '#dc2626' : status === 'warning' ? '#f59e0b' : '#10b981' }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Grid health chart */}
+                    {utilityData.gridHealth.length > 0 && (
+                      <div className="gmd-section">
+                        <div className="gmd-section-hd">
+                          <h2 className="gmd-section-title">Grid Health — 7 Days</h2>
+                        </div>
+                        <div className="gmd-section-bd">
+                          <p className="gmd-chart-label">Power Factor &amp; Frequency</p>
+                          <ResponsiveContainer width="100%" height={220}>
+                            <LineChart data={utilityData.gridHealth}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                              <XAxis dataKey="measurement_date" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
+                              <YAxis yAxisId="pf" domain={[0.8, 1]} tick={{ fontSize: 10 }} />
+                              <YAxis yAxisId="hz" orientation="right" domain={[49, 51]} tick={{ fontSize: 10 }} />
+                              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12 }} />
+                              <Legend wrapperStyle={{ fontSize: 12 }} />
+                              <Line yAxisId="pf" type="monotone" dataKey="power_factor_avg" stroke="#0066cc" strokeWidth={2} dot={false} name="Power Factor" />
+                              <Line yAxisId="hz" type="monotone" dataKey="frequency_hz"     stroke="#10b981" strokeWidth={2} dot={false} name="Frequency (Hz)" />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Renewable generation */}
+                    {utilityData.renewable.length > 0 && (
+                      <div className="gmd-section">
+                        <div className="gmd-section-hd">
+                          <h2 className="gmd-section-title">Renewable Generation — 7 Days</h2>
+                        </div>
+                        <div className="gmd-section-bd">
+                          <ResponsiveContainer width="100%" height={220}>
+                            <AreaChart data={utilityData.renewable}>
+                              <defs>
+                                <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#f59e0b" stopOpacity={0.7}/><stop offset="95%" stopColor="#f59e0b" stopOpacity={0}/></linearGradient>
+                                <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#0066cc" stopOpacity={0.7}/><stop offset="95%" stopColor="#0066cc" stopOpacity={0}/></linearGradient>
+                                <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.7}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient>
+                              </defs>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                              <XAxis dataKey="measurement_date" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
+                              <YAxis tick={{ fontSize: 10 }} unit=" MW" />
+                              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12 }} />
+                              <Legend wrapperStyle={{ fontSize: 12 }} />
+                              <Area type="monotone" dataKey="solar_generation_mw" stackId="1" stroke="#f59e0b" fill="url(#sg)" name="Solar" />
+                              <Area type="monotone" dataKey="wind_generation_mw"  stackId="1" stroke="#0066cc" fill="url(#wg)" name="Wind"  />
+                              <Area type="monotone" dataKey="hydro_generation_mw" stackId="1" stroke="#10b981" fill="url(#hg)" name="Hydro" />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Anomaly trends */}
+                    {utilityData.anomalyTrends.length > 0 && (
+                      <div className="gmd-section">
+                        <div className="gmd-section-hd">
+                          <h2 className="gmd-section-title">Anomaly Trends</h2>
+                        </div>
+                        <div className="gmd-section-bd">
+                          <ResponsiveContainer width="100%" height={180}>
+                            <BarChart data={utilityData.anomalyTrends}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                              <XAxis dataKey="type" tick={{ fontSize: 10 }} />
+                              <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
+                              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12 }} />
+                              <Bar dataKey="count" fill="#FF6B35" radius={[4, 4, 0, 0]} name="Count" />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Top consumers */}
+                    {utilityData.topConsumers.length > 0 && (
+                      <div className="gmd-section">
+                        <div className="gmd-section-hd">
+                          <h2 className="gmd-section-title">Top 10 Consumers</h2>
+                        </div>
+                        <div className="gmd-section-bd" style={{ overflowX: 'auto' }}>
+                          <table className="gmd-table">
+                            <thead>
+                              <tr>
+                                <th>Customer</th>
+                                <th>Devices</th>
+                                <th>Total kWh</th>
+                                <th>Avg Power (W)</th>
+                                <th>Peak Power (W)</th>
+                                <th>Est. Cost (ZMW)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {utilityData.topConsumers.map((c, i) => (
+                                <tr key={i}>
+                                  <td style={{ fontWeight: 500 }}>{c.email}</td>
+                                  <td>{c.device_count}</td>
+                                  <td>{c.total_consumption_kwh.toFixed(2)}</td>
+                                  <td>{c.avg_power_w.toFixed(0)}</td>
+                                  <td>{c.peak_power_w.toFixed(0)}</td>
+                                  <td>K{c.estimated_cost_zmw.toFixed(2)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Pricing strategies */}
+                    {utilityData.pricingStrategies.length > 0 && (
+                      <div className="gmd-section">
+                        <div className="gmd-section-hd">
+                          <h2 className="gmd-section-title">Active Tariff Strategies</h2>
+                        </div>
+                        <div className="gmd-section-bd">
+                          <div className="gmd-clusters-grid">
+                            {utilityData.pricingStrategies.map(s => (
+                              <div key={s.id} className="gmd-cluster-card">
+                                <div className="gmd-cluster-hd">
+                                  <h3>{s.strategy_name}</h3>
+                                  {s.active && <QBadge quality="online" />}
+                                </div>
+                                <p style={{ fontSize: 13, color: 'var(--zesco-gray-500)', margin: '6px 0 10px' }}>{s.description}</p>
+                                <div className="gmd-cluster-metrics">
+                                  <div className="gmd-cluster-metric"><span className="gmd-cluster-metric-label">Base Rate</span><span className="gmd-cluster-metric-value">ZMW {s.base_rate_zmw.toFixed(2)}/kWh</span></div>
+                                  <div className="gmd-cluster-metric"><span className="gmd-cluster-metric-label">Peak Mult.</span><span className="gmd-cluster-metric-value">{s.peak_multiplier.toFixed(2)}x</span></div>
+                                  <div className="gmd-cluster-metric"><span className="gmd-cluster-metric-label">Off-Peak Disc.</span><span className="gmd-cluster-metric-value">{(s.off_peak_discount * 100).toFixed(0)}%</span></div>
+                                </div>
+                                <div style={{ marginTop: 8, fontSize: 12, color: 'var(--zesco-gray-400)' }}>Peak hours: {s.peak_hours}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Empty state */}
+                    {!utilityData.gridHealth.length && !utilityData.renewable.length && !utilityData.topConsumers.length && (
+                      <EmptyState icon="chart" title="No utility data available" sub="Utility analytics tables may not be populated yet" />
+                    )}
+                  </>
+                )}
+
+                {!utilityLoading && !utilityData && (
+                  <EmptyState icon="chart" title="Failed to load utility analytics" sub="Check your Supabase connection" />
                 )}
               </>
             )}

@@ -5,11 +5,20 @@ interface NotificationsPanelProps {
   alerts: GridAlert[];
 }
 
-const SEV_STYLE: Record<string, { bg: string; border: string; color: string; icon: string }> = {
-  critical: { bg:'#fef2f2', border:'#fecaca', color:'#991b1b', icon:'🔴' },
-  warning:  { bg:'#fffbeb', border:'#fde68a', color:'#92400e', icon:'🟡' },
-  info:     { bg:'#eff6ff', border:'#bfdbfe', color:'#1e40af', icon:'🔵' },
+const SEV_STYLE: Record<string, { bg: string; border: string; color: string; dot: string }> = {
+  critical: { bg:'#fef2f2', border:'#fecaca', color:'#991b1b', dot:'#ef4444' },
+  warning:  { bg:'#fffbeb', border:'#fde68a', color:'#92400e', dot:'#f59e0b' },
+  info:     { bg:'#eff6ff', border:'#bfdbfe', color:'#1e40af', dot:'#3b82f6' },
 };
+
+function SevDot({ color }: { color: string }) {
+  return (
+    <span style={{
+      display:'inline-block', width:8, height:8, borderRadius:'50%',
+      background:color, marginRight:6, flexShrink:0,
+    }} aria-hidden="true" />
+  );
+}
 
 export function NotificationsPanel({ alerts }: NotificationsPanelProps) {
   if (alerts.length === 0) {
@@ -17,7 +26,10 @@ export function NotificationsPanel({ alerts }: NotificationsPanelProps) {
       <div className="notifications-panel">
         <h2>System Alerts</h2>
         <div className="no-alerts" style={{ padding:'24px', textAlign:'center', color:'#6b7280', background:'#f9fafb', borderRadius:10 }}>
-          <div style={{ fontSize:32, marginBottom:8 }}>✅</div>
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" style={{ marginBottom:8 }} aria-hidden="true">
+            <circle cx="12" cy="12" r="10" stroke="#10b981" strokeWidth="2"/>
+            <path d="M8 12l3 3 5-5" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
           <p>No active alerts. System operating normally.</p>
         </div>
       </div>
@@ -39,8 +51,8 @@ export function NotificationsPanel({ alerts }: NotificationsPanelProps) {
         const st = SEV_STYLE[sev];
         return (
           <div key={sev} style={{ marginBottom:16 }}>
-            <h3 style={{ fontSize:13, fontWeight:700, textTransform:'uppercase', letterSpacing:'.5px', color: st.color, marginBottom:8 }}>
-              {st.icon} {sev} ({grouped[sev].length})
+            <h3 style={{ fontSize:13, fontWeight:700, textTransform:'uppercase', letterSpacing:'.5px', color: st.color, marginBottom:8, display:'flex', alignItems:'center' }}>
+              <SevDot color={st.dot} />{sev} ({grouped[sev].length})
             </h3>
             <div className="alerts-list">
               {grouped[sev].map(alert => (
