@@ -345,7 +345,7 @@ export const gridAnalyticsService = {
       .select('timestamp, power_w, power, voltage, energy, cost')
       .gte('timestamp', since)
       .order('timestamp', { ascending: true })
-      .limit(hours <= 24 ? 1440 : hours <= 168 ? 10080 : 43200);
+      .limit(hours <= 24 ? 1440 : hours <= 168 ? 10080 : 5000);
     if (deviceId) q = (q as any).eq('device_id', deviceId);
     const { data } = await (q as any);
     if (!data?.length) return [];
@@ -355,6 +355,35 @@ export const gridAnalyticsService = {
       if (hours <= 168) return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       return d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     };
+
+    // For 30d, bucket into 2-hour averages to keep point count renderable (≤360 pts)
+    // while preserving the full shape of the data across the month.
+    if (hours === 720) {
+      const bucketMs = 2 * 60 * 60_000;
+      type B = { power: number[]; voltage: number[]; energy: number[]; cost: number[] };
+      const buckets = new Map<number, B>();
+      for (const r of data as any[]) {
+        const ts  = new Date(r.timestamp).getTime();
+        const key = Math.floor(ts / bucketMs) * bucketMs;
+        if (!buckets.has(key)) buckets.set(key, { power: [], voltage: [], energy: [], cost: [] });
+        const b = buckets.get(key)!;
+        b.power.push((r.power_w ?? r.power ?? 0) as number);
+        b.voltage.push((r.voltage ?? 0) as number);
+        b.energy.push((r.energy  ?? 0) as number);
+        b.cost.push((r.cost      ?? 0) as number);
+      }
+      const avg = (arr: number[]) => arr.reduce((s, v) => s + v, 0) / arr.length;
+      return [...buckets.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([ts, b]) => ({
+          time:    fmtTime(new Date(ts)),
+          ts,
+          power:   parseFloat(avg(b.power).toFixed(1)),
+          voltage: parseFloat(avg(b.voltage).toFixed(1)),
+          energy:  parseFloat(avg(b.energy).toFixed(3)),
+          cost:    parseFloat(avg(b.cost).toFixed(3)),
+        }));
+    }
 
     return (data as any[]).map(r => {
       const d = new Date(r.timestamp);
