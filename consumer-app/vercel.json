@@ -1,3 +1,13 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "build": {
+    "env": {
+      "VITE_SUPABASE_URL": "https://flfrkvrgfotiygkthqig.supabase.co",
+      "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZnJrdnJnZm90aXlna3RocWlnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwMjQ2NzUsImV4cCI6MjA5MTYwMDY3NX0.0B-fjbwqqwupzKgO0ZEGrHV0yxsyzaobutu-UDm60cM",
+      "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_b0vIXg-z2rrlO1P3SnUESQ_doSDaKuL",
+      "VITE_API_URL": "https://flfrkvrgfotiygkthqig.supabase.co/rest/v1",
+      "VITE_APP_NAME": "Smart Grid Consumer",
+      "VITE_APP_VERSION": "1.0.0"
+    }
+  }
 }

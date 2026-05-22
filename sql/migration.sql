@@ -162,7 +162,7 @@ CREATE POLICY devices_public_read ON public.devices
   FOR SELECT
   USING (true);
 
-DROP POLICY IF EXISTS readings_public_read ON public.readings;
+DROP POL on the screen ICY IF EXISTS readings_public_read ON public.readings;
 CREATE POLICY readings_public_read ON public.readings
   FOR SELECT
   USING (true);
