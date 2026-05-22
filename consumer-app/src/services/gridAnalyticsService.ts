@@ -338,24 +338,35 @@ export const gridAnalyticsService = {
   async getEnergyHistory(
     deviceId: string | null,
     hours: 24 | 168 | 720 = 24,
-  ): Promise<{ time: string; power: number; voltage: number; energy: number; cost: number }[]> {
+  ): Promise<{ time: string; ts: number; power: number; voltage: number; energy: number; cost: number }[]> {
     const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
     let q = supabase
       .from('energy_readings')
       .select('timestamp, power_w, power, voltage, energy, cost')
       .gte('timestamp', since)
       .order('timestamp', { ascending: true })
-      .limit(hours <= 24 ? 500 : hours <= 168 ? 1000 : 2000);
+      .limit(hours <= 24 ? 1440 : hours <= 168 ? 10080 : 43200);
     if (deviceId) q = (q as any).eq('device_id', deviceId);
     const { data } = await (q as any);
     if (!data?.length) return [];
-    return (data as any[]).map(r => ({
-      time:    new Date(r.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      power:   parseFloat(((r.power_w ?? r.power ?? 0) as number).toFixed(1)),
-      voltage: parseFloat((r.voltage ?? 0).toFixed(1)),
-      energy:  parseFloat((r.energy  ?? 0).toFixed(3)),
-      cost:    parseFloat((r.cost    ?? 0).toFixed(3)),
-    }));
+
+    const fmtTime = (d: Date): string => {
+      if (hours <= 24)  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (hours <= 168) return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    };
+
+    return (data as any[]).map(r => {
+      const d = new Date(r.timestamp);
+      return {
+        time:    fmtTime(d),
+        ts:      d.getTime(),
+        power:   parseFloat(((r.power_w ?? r.power ?? 0) as number).toFixed(1)),
+        voltage: parseFloat((r.voltage ?? 0).toFixed(1)),
+        energy:  parseFloat((r.energy  ?? 0).toFixed(3)),
+        cost:    parseFloat((r.cost    ?? 0).toFixed(3)),
+      };
+    });
   },
 
   // ── Device configuration (price / max power) ─────────────────────────────

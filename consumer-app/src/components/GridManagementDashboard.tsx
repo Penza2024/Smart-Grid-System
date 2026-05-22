@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   AreaChart, Area, LineChart, Line,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, ReferenceLine,
 } from 'recharts';
 import { gridAnalyticsService } from '../services/gridAnalyticsService';
 import { utilityAnalyticsService } from '../services/utilityAnalyticsService';
@@ -161,7 +161,7 @@ export function GridManagementDashboard() {
   const [features,       setFeatures]       = useState<DeviceFeatures[]>([]);
   const [deviceConfigs,  setDeviceConfigs]  = useState<DeviceConfig[]>([]);
   const [notifications,  setNotifications]  = useState<AdminNotification[]>([]);
-  const [historyData,    setHistoryData]    = useState<{ time: string; power: number; voltage: number; energy: number; cost: number }[]>([]);
+  const [historyData,    setHistoryData]    = useState<{ time: string; ts: number; power: number; voltage: number; energy: number; cost: number }[]>([]);
   const [loading,        setLoading]        = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedCluster,setSelectedCluster]= useState<LocationCluster | null>(null);
@@ -650,58 +650,91 @@ export function GridManagementDashboard() {
                   </div>
                 </div>
                 <div className="gmd-section-bd">
-                  {historyLoading ? <Skeleton h={300} /> : historyData.length === 0
+                  {historyLoading ? <Skeleton h={320} /> : historyData.length === 0
                     ? <EmptyState icon="history" title="No historical data found" sub="Try a shorter range or check the device is syncing" />
-                    : (
-                      <>
-                        <p className="gmd-chart-label">Power (W)</p>
-                        <ResponsiveContainer width="100%" height={240}>
-                          <AreaChart data={historyData}>
-                            <defs>
-                              <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%"  stopColor="#10b981" stopOpacity={0.25} />
-                                <stop offset="95%" stopColor="#10b981" stopOpacity={0}   />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                            <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
-                            <YAxis tick={{ fontSize: 10 }} unit=" W" />
-                            <Tooltip />
-                            <Area type="monotone" dataKey="power" name="Power (W)" stroke="#10b981" fill="url(#pg)" strokeWidth={2} dot={false} />
-                          </AreaChart>
-                        </ResponsiveContainer>
+                    : (() => {
+                        const tickFmt = (ts: number) => {
+                          const d = new Date(ts);
+                          if (histRange === 24)  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                          if (histRange === 168) return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                          return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+                        };
+                        const ttFmt = (ts: number) => {
+                          const d = new Date(ts);
+                          if (histRange === 24)  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                          return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                        };
+                        const xTick = histRange === 24
+                          ? { fontSize: 11 }
+                          : { fontSize: 10, angle: -35, textAnchor: 'end' as const };
+                        const xHeight = histRange === 24 ? 20 : 50;
+                        const tooltipStyle = { borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12 };
+                        const xAxisProps = {
+                          dataKey: 'ts' as const,
+                          type: 'number' as const,
+                          scale: 'time' as const,
+                          domain: ['dataMin', 'dataMax'] as [string, string],
+                          tickFormatter: tickFmt,
+                          tick: xTick,
+                          minTickGap: 60,
+                        };
+                        return (
+                          <>
+                            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 4 }}>
+                              <p className="gmd-chart-label" style={{ margin: 0 }}>Power (W)</p>
+                              <span style={{ fontSize: 11, color: '#6b7280' }}>{historyData.length} readings</span>
+                            </div>
+                            <ResponsiveContainer width="100%" height={300}>
+                              <AreaChart data={historyData} margin={{ top: 8, right: 12, left: 0, bottom: xHeight }}>
+                                <defs>
+                                  <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%"  stopColor="#10b981" stopOpacity={0.3} />
+                                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}   />
+                                  </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
+                                <XAxis {...xAxisProps} />
+                                <YAxis tick={{ fontSize: 10 }} unit=" W" width={52} />
+                                <Tooltip contentStyle={tooltipStyle} labelFormatter={ttFmt} formatter={(v: number) => [`${v} W`, 'Power']} />
+                                <Area type="monotone" dataKey="power" name="Power (W)" stroke="#10b981" fill="url(#pg)" strokeWidth={1.5} dot={false} activeDot={{ r: 4 }} />
+                              </AreaChart>
+                            </ResponsiveContainer>
 
-                        <p className="gmd-chart-label" style={{ marginTop: 28 }}>Voltage (V)</p>
-                        <ResponsiveContainer width="100%" height={180}>
-                          <LineChart data={historyData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                            <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
-                            <YAxis tick={{ fontSize: 10 }} domain={['auto', 'auto']} unit=" V" />
-                            <Tooltip formatter={(v: number) => [`${v} V`, 'Voltage']} />
-                            <Line type="monotone" dataKey="voltage" name="Voltage" stroke="#0066cc" strokeWidth={2} dot={false} />
-                          </LineChart>
-                        </ResponsiveContainer>
+                            <p className="gmd-chart-label" style={{ marginTop: 32 }}>Voltage (V)</p>
+                            <ResponsiveContainer width="100%" height={240}>
+                              <LineChart data={historyData} margin={{ top: 8, right: 12, left: 0, bottom: xHeight }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
+                                <XAxis {...xAxisProps} />
+                                <YAxis tick={{ fontSize: 10 }} domain={['auto', 'auto']} unit=" V" width={52} />
+                                <Tooltip contentStyle={tooltipStyle} labelFormatter={ttFmt} formatter={(v: number) => [`${v} V`, 'Voltage']} />
+                                <ReferenceLine y={230} stroke="#f59e0b" strokeDasharray="4 4" label={{ value: '230 V nominal', fontSize: 10, fill: '#b45309', position: 'insideTopRight' }} />
+                                <Line type="monotone" dataKey="voltage" name="Voltage" stroke="#0066cc" strokeWidth={1.5} dot={false} activeDot={{ r: 4 }} />
+                              </LineChart>
+                            </ResponsiveContainer>
 
-                        <p className="gmd-chart-label" style={{ marginTop: 28 }}>Energy (kWh) &amp; Cost (ZMW)</p>
-                        <ResponsiveContainer width="100%" height={180}>
-                          <AreaChart data={historyData}>
-                            <defs>
-                              <linearGradient id="eg" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%"  stopColor="#6366f1" stopOpacity={0.2} />
-                                <stop offset="95%" stopColor="#6366f1" stopOpacity={0}   />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                            <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
-                            <YAxis yAxisId="e" tick={{ fontSize: 10 }} />
-                            <YAxis yAxisId="c" orientation="right" tick={{ fontSize: 10 }} />
-                            <Tooltip /><Legend />
-                            <Area  yAxisId="e" type="monotone" dataKey="energy" name="Energy (kWh)" stroke="#6366f1" fill="url(#eg)" strokeWidth={2} dot={false} />
-                            <Line  yAxisId="c" type="monotone" dataKey="cost"   name="Cost (ZMW)"  stroke="#f59e0b" strokeWidth={2} dot={false} />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      </>
-                    )}
+                            <p className="gmd-chart-label" style={{ marginTop: 32 }}>Energy (kWh) &amp; Cost (ZMW)</p>
+                            <ResponsiveContainer width="100%" height={240}>
+                              <AreaChart data={historyData} margin={{ top: 8, right: 40, left: 0, bottom: xHeight }}>
+                                <defs>
+                                  <linearGradient id="eg" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%"  stopColor="#6366f1" stopOpacity={0.25} />
+                                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0}     />
+                                  </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
+                                <XAxis {...xAxisProps} />
+                                <YAxis yAxisId="e" tick={{ fontSize: 10 }} width={52} />
+                                <YAxis yAxisId="c" orientation="right" tick={{ fontSize: 10 }} width={44} />
+                                <Tooltip contentStyle={tooltipStyle} labelFormatter={ttFmt} />
+                                <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                                <Area  yAxisId="e" type="monotone" dataKey="energy" name="Energy (kWh)" stroke="#6366f1" fill="url(#eg)" strokeWidth={1.5} dot={false} activeDot={{ r: 4 }} />
+                                <Line  yAxisId="c" type="monotone" dataKey="cost"   name="Cost (ZMW)"  stroke="#f59e0b" strokeWidth={1.5} dot={false} activeDot={{ r: 4 }} />
+                              </AreaChart>
+                            </ResponsiveContainer>
+                          </>
+                        );
+                      })()
+                  }
                 </div>
               </div>
             )}
